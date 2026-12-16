@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Daily Pixiv · 关注画师全年龄向新作</title>
+  <style>
+    :root {
+      --bg: #f7f8fa;
+      --surface: #ffffff;
+      --surface-elevated: rgba(255, 255, 255, 0.86);
+      --surface-subtle: #eef1f5;
+      --text-primary: #14171f;
+      --text-secondary: #64748b;
+      --border: #e6e9ef;
+      --accent: #0096fa;
+      --accent-hover: #0080d6;
+      --accent-soft: rgba(0, 150, 250, 0.1);
+      --badge-bg: rgba(15, 23, 42, 0.72);
+      --badge-text: #ffffff;
+      --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.04);
+      --shadow-card-hover: 0 12px 28px rgba(15, 23, 42, 0.1);
+      --radius-card: 14px;
+      --radius-pill: 999px;
+      --header-height: 68px;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0e1117;
+      --surface: #161b22;
+      --surface-elevated: rgba(22, 27, 34, 0.88);
+      --surface-subtle: #21262d;
+      --text-primary: #e6edf3;
+      --text-secondary: #8b949e;
+      --border: #2a313c;
+      --accent: #2ea7ff;
+      --accent-hover: #58b9ff;
+      --accent-soft: rgba(46, 167, 255, 0.14);
+      --badge-bg: rgba(8, 12, 18, 0.78);
+      --badge-text: #f0f6fc;
+      --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.28);
+      --shadow-card-hover: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      border: 0;
+      background: none;
+    }
+
+    /* Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface-elevated);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), #38bdf8);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 18px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0, 150, 250, 0.25);
+    }
+
+    .brand-text {
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .brand-subtitle {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1 1 320px;
+      justify-content: flex-end;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 0 1 300px;
+      min-width: 160px;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 16px;
+      color: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 34px 0 36px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-primary);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .search-clear {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: none;
+      place-items: center;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    .search-clear.visible {
+      display: grid;
+    }
+
+    .search-clear:hover {
+      background: var(--surface-subtle);
+      color: var(--text-primary);
+    }
+
+    .theme-toggle {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .theme-toggle:hover {
+      background: var(--surface-subtle);
+      border-color: var(--accent);
+    }
+
+    /* Main layout & filter bar */
+    .main-container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 18px 20px 56px;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .date-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+      max-width: 100%;
+    }
+
+    .date-pills::-webkit-scrollbar {
+      display: none;
+    }
+
+    .date-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+
+    .date-pill:hover {
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    .date-pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .pill-count {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+    }
+
+    .date-pill.active .pill-count {
+      background: rgba(255, 255, 255, 0.24);
+      color: #ffffff;
+    }
+
+    .status-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      flex-wrap: wrap;
+    }
+
+    .artist-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .artist-chip button {
+      font-size: 14px;
+      line-height: 1;
+      padding: 0 2px;
+    }
+
+    /* Date sections & waterfall masonry */
+    .date-section {
+      margin-bottom: 34px;
+    }
+
+    .date-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .section-count {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .masonry-grid {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .masonry-col {
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Artwork card */
+    .artwork-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .artwork-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-card-hover);
+      border-color: rgba(0, 150, 250, 0.35);
+    }
+
+    .card-thumb-btn {
+      position: relative;
+      display: block;
+      width: 100%;
+      padding: 0;
+      overflow: hidden;
+      background: var(--surface-subtle);
+      text-align: left;
+    }
+
+    .card-thumb-img {
+      display: block;
+      width: 100%;
+      height: auto;
+      object-fit: cover;
+      transition: transform 0.32s ease;
+    }
+
+    .artwork-card:hover .card-thumb-img {
+      transform: scale(1.025);
+    }
+
+    .page-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      font-size: 11px;
+      font-weight: 600;
+      backdrop-filter: blur(4px);
+    }
+
+    .card-body {
+      padding: 12px 14px 13px;
+    }
+
+    .card-title-btn {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      text-align: left;
+      width: 100%;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .card-title-btn:hover {
+      color: var(--accent);
+    }
+
+    .card-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    .artist-filter-btn {
+      max-width: 68%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: left;
+      color: var(--text-secondary);
+      transition: color 0.15s ease;
+    }
+
+    .artist-filter-btn:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .card-time {
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card-footer {
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .pixiv-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .pixiv-link:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .card-type-tag {
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center;
+      padding: 72px 20px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+      color: var(--text-secondary);
+    }
+
+    .empty-state h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      color: var(--text-primary);
+    }
+
+    .empty-state p {
+      margin: 0 0 16px;
+      font-size: 14px;
+    }
+
+    .reset-btn {
+      padding: 8px 18px;
+      border-radius: var(--radius-pill);
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(8, 12, 18, 0.84);
+      backdrop-filter: blur(6px);
+    }
+
+    .lightbox.open {
+      display: flex;
+    }
+
+    .lightbox-dialog {
+      position: relative;
+      width: min(1120px, 100%);
+      max-height: 92vh;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .lightbox-stage {
+      position: relative;
+      background: #0b0e14;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 320px;
+      max-height: 92vh;
+      overflow: hidden;
+    }
+
+    .lightbox-img {
+      max-width: 100%;
+      max-height: 92vh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .lightbox-nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.65);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      transition: background 0.16s ease;
+    }
+
+    .lightbox-nav:hover:not(:disabled) {
+      background: var(--accent);
+    }
+
+    .lightbox-nav:disabled {
+      opacity: 0.25;
+      cursor: default;
+    }
+
+    .lightbox-prev {
+      left: 14px;
+    }
+
+    .lightbox-next {
+      right: 14px;
+    }
+
+    .lightbox-sidebar {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      max-height: 92vh;
+      border-left: 1px solid var(--border);
+    }
+
+    .lightbox-top-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .lightbox-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+
+    .lightbox-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--surface-subtle);
+      color: var(--text-primary);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .lightbox-close:hover {
+      background: var(--border);
+    }
+
+    .lightbox-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .lightbox-artist-link {
+      color: var(--text-primary);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .lightbox-artist-link:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .lightbox-multipage-note {
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      display: none;
+    }
+
+    .lightbox-multipage-note.visible {
+      display: block;
+    }
+
+    .lightbox-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tag-pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+    }
+
+    .lightbox-cta {
+      margin-top: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 11px 16px;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background 0.16s ease;
+    }
+
+    .lightbox-cta:hover {
+      background: var(--accent-hover);
+    }
+
+    .site-footer {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 0 20px 32px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    @media (max-width: 880px) {
+      .lightbox {
+        padding: 10px;
+      }
+
+      .lightbox-dialog {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(240px, 58vh) auto;
+      }
+
+      .lightbox-stage {
+        max-height: 58vh;
+      }
+
+      .lightbox-img {
+        max-height: 58vh;
+      }
+
+      .lightbox-sidebar {
+        border-left: 0;
+        border-top: 1px solid var(--border);
+        max-height: 34vh;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .header-inner {
+        padding: 10px 14px;
+      }
+
+      .main-container {
+        padding: 14px 14px 40px;
+      }
+
+      .header-controls {
+        flex: 1 1 100%;
+      }
+
+      .search-box {
+        flex: 1 1 auto;
+      }
+
+      .masonry-grid {
+        gap: 12px;
+      }
+
+      .masonry-col {
+        gap: 12px;
+      }
+    }
+  </style>
+  <script>
+    (function () {
+      var saved = null;
+      try {
+        saved = localStorage.getItem("daily-pixiv-theme");
+      } catch (e) {}
+      var prefersDark =
+        window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var theme = saved || (prefersDark ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">P</div>
+        <div class="brand-text">
+          <h1 class="brand-title">
+            Daily Pixiv
+            <span class="brand-badge">全年龄向</span>
+          </h1>
+          <p class="brand-subtitle">
+            关注画师近 7 日新作 · 更新于 <span id="updated-at-label">__UPDATED_AT_LABEL__</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="M21 21l-4.35-4.35"></path>
+          </svg>
+          <input
+            id="search-input"
+            class="search-input"
+            type="search"
+            placeholder="搜索标题、画师或标签..."
+            aria-label="搜索标题、画师或标签"
+          />
+          <button id="search-clear" class="search-clear" type="button" aria-label="清除搜索">&times;</button>
+        </div>
+
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换明暗主题" title="切换明暗主题">
+          <svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <div class="toolbar">
+      <div id="date-pills" class="date-pills" role="tablist" aria-label="按日期筛选"></div>
+      <div class="status-meta">
+        <span id="artist-filter-slot"></span>
+        <span id="visible-count"></span>
+      </div>
+    </div>
+
+    <div id="gallery-root"></div>
+  </main>
+
+  <footer class="site-footer">
+    图片经本地 WebP 压缩缓存（仅保留最近 7 天），所有作品均经过严格全年龄向过滤。点击卡片查看详情或跳转 Pixiv 原图页。
+  </footer>
+
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" hidden>
+    <div class="lightbox-dialog">
+      <div class="lightbox-stage">
+        <img id="lightbox-img" class="lightbox-img" src="" alt="" />
+        <button id="lightbox-prev" class="lightbox-nav lightbox-prev" type="button" aria-label="上一张">&#8249;</button>
+        <button id="lightbox-next" class="lightbox-nav lightbox-next" type="button" aria-label="下一张">&#8250;</button>
+      </div>
+      <aside class="lightbox-sidebar">
+        <div class="lightbox-top-row">
+          <h2 id="lightbox-title" class="lightbox-title"></h2>
+          <button id="lightbox-close" class="lightbox-close" type="button" aria-label="关闭预览">&times;</button>
+        </div>
+        <div class="lightbox-meta">
+          <div>
+            画师：<a id="lightbox-artist" class="lightbox-artist-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+          </div>
+          <div id="lightbox-date"></div>
+          <div id="lightbox-dimensions"></div>
+        </div>
+        <div id="lightbox-multipage" class="lightbox-multipage-note"></div>
+        <div id="lightbox-tags" class="lightbox-tags"></div>
+        <a id="lightbox-pixiv-link" class="lightbox-cta" href="#" target="_blank" rel="noopener noreferrer">
+          查看 Pixiv 原图 &#8599;
+        </a>
+      </aside>
+    </div>
+  </div>
+
+  <script id="artworks-data" type="application/json">__ARTWORKS_JSON__</script>
+  <script>
+    (function () {
+      "use strict";
+
+      var PIXIV_PREFIX = "https://www.pixiv.net/";
+      var WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+      var rawPayload = { artworks: [], retention_days: 7 };
+      try {
+        var jsonEl = document.getElementById("artworks-data");
+        if (jsonEl && jsonEl.textContent) {
+          rawPayload = JSON.parse(jsonEl.textContent);
+        }
+      } catch (err) {
+        console.error("Failed to parse embedded artworks data:", err);
+      }
+
+      var allArtworks = Array.isArray(rawPayload.artworks) ? rawPayload.artworks : [];
+
+      var state = {
+        selectedDate: "all",
+        searchQuery: "",
+        selectedArtist: "",
+        filteredArtworks: [],
+        lightboxIndex: -1,
+        colCount: getColumnCount(),
+      };
+
+      var els = {
+        datePills: document.getElementById("date-pills"),
+        galleryRoot: document.getElementById("gallery-root"),
+        visibleCount: document.getElementById("visible-count"),
+        artistFilterSlot: document.getElementById("artist-filter-slot"),
+        searchInput: document.getElementById("search-input"),
+        searchClear: document.getElementById("search-clear"),
+        themeToggle: document.getElementById("theme-toggle"),
+        themeIcon: document.getElementById("theme-icon"),
+        lightbox: document.getElementById("lightbox"),
+        lightboxImg: document.getElementById("lightbox-img"),
+        lightboxTitle: document.getElementById("lightbox-title"),
+        lightboxArtist: document.getElementById("lightbox-artist"),
+        lightboxDate: document.getElementById("lightbox-date"),
+        lightboxDimensions: document.getElementById("lightbox-dimensions"),
+        lightboxMultipage: document.getElementById("lightbox-multipage"),
+        lightboxTags: document.getElementById("lightbox-tags"),
+        lightboxPixivLink: document.getElementById("lightbox-pixiv-link"),
+        lightboxPrev: document.getElementById("lightbox-prev"),
+        lightboxNext: document.getElementById("lightbox-next"),
+        lightboxClose: document.getElementById("lightbox-close"),
+      };
+
+      function getColumnCount() {
+        var w = window.innerWidth;
+        if (w >= 1280) return 4;
+        if (w >= 900) return 3;
+        if (w >= 560) return 2;
+        return 1;
+      }
+
+      function safePixivUrl(url, fallbackPath) {
+        if (typeof url === "string" && url.indexOf(PIXIV_PREFIX) === 0) {
+          return url;
+        }
+        return PIXIV_PREFIX + (fallbackPath || "");
+      }
+
+      function formatDateHeading(dateStr) {
+        var parts = String(dateStr || "").split("-");
+        if (parts.length !== 3) return String(dateStr || "");
+        var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        var weekday = isNaN(d.getTime()) ? "" : WEEKDAYS[d.getDay()];
+        return weekday ? dateStr + " · " + weekday : dateStr;
+      }
+
+      function formatShortDate(dateStr) {
+        var parts = String(dateStr || "").split("-");
+        if (parts.length !== 3) return String(dateStr || "");
+        var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        var weekday = isNaN(d.getTime()) ? "" : WEEKDAYS[d.getDay()];
+        return parts[1] + "-" + parts[2] + (weekday ? " " + weekday : "");
+      }
+
+      function formatCardTime(createDateStr) {
+        if (!createDateStr) return "";
+        var m = String(createDateStr).match(/T(\d{2}:\d{2})/);
+        return m ? m[1] : "";
+      }
+
+      function formatFullDatetime(createDateStr, dateStr) {
+        if (!createDateStr) return dateStr || "";
+        var m = String(createDateStr).match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+        return m ? m[1] + " " + m[2] : String(createDateStr);
+      }
+
+      function createSvgIcon(paths, size) {
+        var svgNS = "http://www.w3.org/2000/svg";
+        var svg = document.createElementNS(svgNS, "svg");
+        svg.setAttribute("width", String(size));
+        svg.setAttribute("height", String(size));
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2");
+        svg.setAttribute("aria-hidden", "true");
+        paths.forEach(function (d) {
+          var p = document.createElementNS(svgNS, "path");
+          p.setAttribute("d", d);
+          svg.appendChild(p);
+        });
+        return svg;
+      }
+
+      function updateThemeIcon() {
+        var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        while (els.themeIcon.firstChild) {
+          els.themeIcon.removeChild(els.themeIcon.firstChild);
+        }
+        var svgNS = "http://www.w3.org/2000/svg";
+        if (isDark) {
+          var circle = document.createElementNS(svgNS, "circle");
+          circle.setAttribute("cx", "12");
+          circle.setAttribute("cy", "12");
+          circle.setAttribute("r", "4");
+          els.themeIcon.appendChild(circle);
+          var rays = document.createElementNS(svgNS, "path");
+          rays.setAttribute(
+            "d",
+            "M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+          );
+          els.themeIcon.appendChild(rays);
+        } else {
+          var moon = document.createElementNS(svgNS, "path");
+          moon.setAttribute("d", "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z");
+          els.themeIcon.appendChild(moon);
+        }
+      }
+
+      function getDateSummary() {
+        var counts = {};
+        var dates = [];
+        allArtworks.forEach(function (art) {
+          var d = art.date || "";
+          if (!d) return;
+          if (!Object.prototype.hasOwnProperty.call(counts, d)) {
+            counts[d] = 0;
+            dates.push(d);
+          }
+          counts[d] += 1;
+        });
+        dates.sort(function (a, b) {
+          return a < b ? 1 : a > b ? -1 : 0;
+        });
+        return { dates: dates, counts: counts };
+      }
+
+      function renderDatePills() {
+        var summary = getDateSummary();
+        while (els.datePills.firstChild) {
+          els.datePills.removeChild(els.datePills.firstChild);
+        }
+
+        var allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.className = "date-pill" + (state.selectedDate === "all" ? " active" : "");
+        allBtn.setAttribute("role", "tab");
+        allBtn.setAttribute("aria-selected", String(state.selectedDate === "all"));
+        allBtn.appendChild(document.createTextNode("全部 (近7天)"));
+        var allCount = document.createElement("span");
+        allCount.className = "pill-count";
+        allCount.textContent = String(allArtworks.length);
+        allBtn.appendChild(allCount);
+        allBtn.addEventListener("click", function () {
+          state.selectedDate = "all";
+          render();
+        });
+        els.datePills.appendChild(allBtn);
+
+        summary.dates.forEach(function (d) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          var isActive = state.selectedDate === d;
+          btn.className = "date-pill" + (isActive ? " active" : "");
+          btn.setAttribute("role", "tab");
+          btn.setAttribute("aria-selected", String(isActive));
+          btn.appendChild(document.createTextNode(formatShortDate(d)));
+          var cnt = document.createElement("span");
+          cnt.className = "pill-count";
+          cnt.textContent = String(summary.counts[d]);
+          btn.appendChild(cnt);
+          btn.addEventListener("click", function () {
+            state.selectedDate = d;
+            render();
+          });
+          els.datePills.appendChild(btn);
+        });
+      }
+
+      function computeFilteredArtworks() {
+        var q = state.searchQuery.trim().toLowerCase();
+        return allArtworks.filter(function (art) {
+          if (state.selectedDate !== "all" && art.date !== state.selectedDate) {
+            return false;
+          }
+          if (state.selectedArtist && art.artist_name !== state.selectedArtist) {
+            return false;
+          }
+          if (!q) return true;
+          var title = String(art.title || "").toLowerCase();
+          var artist = String(art.artist_name || "").toLowerCase();
+          var tags = Array.isArray(art.tags) ? art.tags.join(" ").toLowerCase() : "";
+          return title.indexOf(q) !== -1 || artist.indexOf(q) !== -1 || tags.indexOf(q) !== -1;
+        });
+      }
+
+      function renderArtistFilterChip() {
+        while (els.artistFilterSlot.firstChild) {
+          els.artistFilterSlot.removeChild(els.artistFilterSlot.firstChild);
+        }
+        if (!state.selectedArtist) return;
+
+        var chip = document.createElement("span");
+        chip.className = "artist-chip";
+        chip.appendChild(document.createTextNode("画师: " + state.selectedArtist));
+        var clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.setAttribute("aria-label", "取消画师筛选");
+        clearBtn.textContent = "×";
+        clearBtn.addEventListener("click", function () {
+          state.selectedArtist = "";
+          render();
+        });
+        chip.appendChild(clearBtn);
+        els.artistFilterSlot.appendChild(chip);
+      }
+
+      function buildArtworkCard(art, globalIdx) {
+        var card = document.createElement("article");
+        card.className = "artwork-card";
+
+        var thumbBtn = document.createElement("button");
+        thumbBtn.type = "button";
+        thumbBtn.className = "card-thumb-btn";
+        thumbBtn.setAttribute("aria-label", "预览作品: " + String(art.title || ""));
+        if (art.width && art.height) {
+          thumbBtn.style.aspectRatio = String(art.width) + " / " + String(art.height);
+        }
+
+        var img = document.createElement("img");
+        img.className = "card-thumb-img";
+        img.src = String(art.image_path || "");
+        img.alt = String(art.title || "Pixiv artwork");
+        img.loading = "lazy";
+        img.decoding = "async";
+        if (art.width && art.height) {
+          img.width = Number(art.width);
+          img.height = Number(art.height);
+        }
+        thumbBtn.appendChild(img);
+
+        var pageCount = Number(art.page_count || 1);
+        if (pageCount > 1) {
+          var badge = document.createElement("span");
+          badge.className = "page-badge";
+          badge.appendChild(
+            createSvgIcon(
+              ["M9 9h10v10H9z", "M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"],
+              12
+            )
+          );
+          badge.appendChild(document.createTextNode("1/" + String(pageCount)));
+          thumbBtn.appendChild(badge);
+        }
+
+        thumbBtn.addEventListener("click", function () {
+          openLightbox(globalIdx);
+        });
+        card.appendChild(thumbBtn);
+
+        var body = document.createElement("div");
+        body.className = "card-body";
+
+        var titleBtn = document.createElement("button");
+        titleBtn.type = "button";
+        titleBtn.className = "card-title-btn";
+        titleBtn.textContent = String(art.title || "无题");
+        titleBtn.addEventListener("click", function () {
+          openLightbox(globalIdx);
+        });
+        body.appendChild(titleBtn);
+
+        var metaRow = document.createElement("div");
+        metaRow.className = "card-meta-row";
+
+        var artistBtn = document.createElement("button");
+        artistBtn.type = "button";
+        artistBtn.className = "artist-filter-btn";
+        artistBtn.title = "点击按画师筛选: " + String(art.artist_name || "");
+        artistBtn.textContent = String(art.artist_name || "未知画师");
+        artistBtn.addEventListener("click", function () {
+          state.selectedArtist =
+            state.selectedArtist === art.artist_name ? "" : String(art.artist_name || "");
+          render();
+        });
+        metaRow.appendChild(artistBtn);
+
+        var timeSpan = document.createElement("span");
+        timeSpan.className = "card-time";
+        timeSpan.textContent = formatCardTime(art.create_date);
+        metaRow.appendChild(timeSpan);
+        body.appendChild(metaRow);
+
+        var footer = document.createElement("div");
+        footer.className = "card-footer";
+
+        var pixivLink = document.createElement("a");
+        pixivLink.className = "pixiv-link";
+        pixivLink.href = safePixivUrl(art.pixiv_url, "artworks/" + String(art.id || ""));
+        pixivLink.target = "_blank";
+        pixivLink.rel = "noopener noreferrer";
+        pixivLink.textContent = "查看 Pixiv 原图 ↗";
+        footer.appendChild(pixivLink);
+
+        var typeTag = document.createElement("span");
+        typeTag.className = "card-type-tag";
+        typeTag.textContent = art.type === "manga" ? "Manga" : "Illust";
+        footer.appendChild(typeTag);
+
+        body.appendChild(footer);
+        card.appendChild(body);
+        return card;
+      }
+
+      function renderMasonrySection(container, itemsWithIdx) {
+        var colCount = Math.max(1, state.colCount);
+        var grid = document.createElement("div");
+        grid.className = "masonry-grid";
+
+        var cols = [];
+        var colHeights = [];
+        for (var i = 0; i < colCount; i += 1) {
+          var colEl = document.createElement("div");
+          colEl.className = "masonry-col";
+          grid.appendChild(colEl);
+          cols.push(colEl);
+          colHeights.push(0);
+        }
+
+        itemsWithIdx.forEach(function (entry) {
+          var shortestIdx = 0;
+          for (var c = 1; c < colCount; c += 1) {
+            if (colHeights[c] < colHeights[shortestIdx]) {
+              shortestIdx = c;
+            }
+          }
+          var art = entry.art;
+          var ratio =
+            art.width && art.height
+              ? Number(art.height) / Math.max(1, Number(art.width))
+              : 1.25;
+          colHeights[shortestIdx] += ratio + 0.35;
+          cols[shortestIdx].appendChild(buildArtworkCard(art, entry.idx));
+        });
+
+        container.appendChild(grid);
+      }
+
+      function renderEmptyState() {
+        var empty = document.createElement("div");
+        empty.className = "empty-state";
+
+        var h2 = document.createElement("h2");
+        h2.textContent =
+          allArtworks.length === 0 ? "暂无已抓取的全年龄向新作" : "没有符合筛选条件的作品";
+        empty.appendChild(h2);
+
+        var p = document.createElement("p");
+        p.textContent =
+          allArtworks.length === 0
+            ? "等待下次定时抓取任务运行，或运行 python scripts/fetch_pixiv.py --mock 在本地预览效果。"
+            : "尝试清空搜索关键词、切换日期标签或取消画师筛选。";
+        empty.appendChild(p);
+
+        if (
+          allArtworks.length > 0 &&
+          (state.selectedDate !== "all" || state.searchQuery || state.selectedArtist)
+        ) {
+          var resetBtn = document.createElement("button");
+          resetBtn.type = "button";
+          resetBtn.className = "reset-btn";
+          resetBtn.textContent = "重置全部筛选";
+          resetBtn.addEventListener("click", function () {
+            state.selectedDate = "all";
+            state.searchQuery = "";
+            state.selectedArtist = "";
+            els.searchInput.value = "";
+            els.searchClear.classList.remove("visible");
+            render();
+          });
+          empty.appendChild(resetBtn);
+        }
+
+        els.galleryRoot.appendChild(empty);
+      }
+
+      function renderGallery() {
+        while (els.galleryRoot.firstChild) {
+          els.galleryRoot.removeChild(els.galleryRoot.firstChild);
+        }
+
+        var filtered = state.filteredArtworks;
+        els.visibleCount.textContent = "共 " + String(filtered.length) + " 件作品";
+
+        if (filtered.length === 0) {
+          renderEmptyState();
+          return;
+        }
+
+        var groupsMap = {};
+        var groupOrder = [];
+        filtered.forEach(function (art, idx) {
+          var d = art.date || "未知日期";
+          if (!Object.prototype.hasOwnProperty.call(groupsMap, d)) {
+            groupsMap[d] = [];
+            groupOrder.push(d);
+          }
+          groupsMap[d].push({ art: art, idx: idx });
+        });
+
+        groupOrder.forEach(function (dateStr) {
+          var section = document.createElement("section");
+          section.className = "date-section";
+
+          var header = document.createElement("div");
+          header.className = "section-header";
+
+          var title = document.createElement("h2");
+          title.className = "section-title";
+          title.textContent = formatDateHeading(dateStr);
+          header.appendChild(title);
+
+          var count = document.createElement("span");
+          count.className = "section-count";
+          count.textContent = String(groupsMap[dateStr].length) + " 件";
+          header.appendChild(count);
+
+          section.appendChild(header);
+          renderMasonrySection(section, groupsMap[dateStr]);
+          els.galleryRoot.appendChild(section);
+        });
+      }
+
+      function render() {
+        state.filteredArtworks = computeFilteredArtworks();
+        renderDatePills();
+        renderArtistFilterChip();
+        renderGallery();
+      }
+
+      function openLightbox(index) {
+        if (index < 0 || index >= state.filteredArtworks.length) return;
+        state.lightboxIndex = index;
+        updateLightboxContent();
+        els.lightbox.hidden = false;
+        els.lightbox.classList.add("open");
+        document.body.style.overflow = "hidden";
+      }
+
+      function closeLightbox() {
+        state.lightboxIndex = -1;
+        els.lightbox.classList.remove("open");
+        els.lightbox.hidden = true;
+        document.body.style.overflow = "";
+      }
+
+      function updateLightboxContent() {
+        var art = state.filteredArtworks[state.lightboxIndex];
+        if (!art) return;
+
+        els.lightboxImg.src = String(art.image_path || "");
+        els.lightboxImg.alt = String(art.title || "");
+        els.lightboxTitle.textContent = String(art.title || "无题");
+
+        els.lightboxArtist.textContent = String(art.artist_name || "未知画师");
+        els.lightboxArtist.href = safePixivUrl(
+          art.artist_url,
+          art.artist_id ? "users/" + String(art.artist_id) : ""
+        );
+
+        els.lightboxDate.textContent =
+          "发布时间：" + formatFullDatetime(art.create_date, art.date);
+        els.lightboxDimensions.textContent =
+          art.width && art.height
+            ? "缓存尺寸：" + String(art.width) + " × " + String(art.height) + " WebP"
+            : "";
+
+        var pageCount = Number(art.page_count || 1);
+        if (pageCount > 1) {
+          els.lightboxMultipage.textContent =
+            "多图作品（共 " + String(pageCount) + " 页，当前展示首图）";
+          els.lightboxMultipage.classList.add("visible");
+        } else {
+          els.lightboxMultipage.textContent = "";
+          els.lightboxMultipage.classList.remove("visible");
+        }
+
+        while (els.lightboxTags.firstChild) {
+          els.lightboxTags.removeChild(els.lightboxTags.firstChild);
+        }
+        if (Array.isArray(art.tags)) {
+          art.tags.slice(0, 16).forEach(function (tag) {
+            var pill = document.createElement("span");
+            pill.className = "tag-pill";
+            pill.textContent = "#" + String(tag);
+            els.lightboxTags.appendChild(pill);
+          });
+        }
+
+        els.lightboxPixivLink.href = safePixivUrl(
+          art.pixiv_url,
+          "artworks/" + String(art.id || "")
+        );
+
+        els.lightboxPrev.disabled = state.lightboxIndex <= 0;
+        els.lightboxNext.disabled =
+          state.lightboxIndex >= state.filteredArtworks.length - 1;
+      }
+
+      els.searchInput.addEventListener("input", function (e) {
+        state.searchQuery = e.target.value || "";
+        if (state.searchQuery) {
+          els.searchClear.classList.add("visible");
+        } else {
+          els.searchClear.classList.remove("visible");
+        }
+        render();
+      });
+
+      els.searchClear.addEventListener("click", function () {
+        state.searchQuery = "";
+        els.searchInput.value = "";
+        els.searchClear.classList.remove("visible");
+        els.searchInput.focus();
+        render();
+      });
+
+      els.themeToggle.addEventListener("click", function () {
+        var current = document.documentElement.getAttribute("data-theme");
+        var next = current === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try {
+          localStorage.setItem("daily-pixiv-theme", next);
+        } catch (e) {}
+        updateThemeIcon();
+      });
+
+      els.lightboxClose.addEventListener("click", closeLightbox);
+      els.lightbox.addEventListener("click", function (e) {
+        if (e.target === els.lightbox) {
+          closeLightbox();
+        }
+      });
+
+      els.lightboxPrev.addEventListener("click", function () {
+        if (state.lightboxIndex > 0) {
+          state.lightboxIndex -= 1;
+          updateLightboxContent();
+        }
+      });
+
+      els.lightboxNext.addEventListener("click", function () {
+        if (state.lightboxIndex < state.filteredArtworks.length - 1) {
+          state.lightboxIndex += 1;
+          updateLightboxContent();
+        }
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (els.lightbox.hidden) return;
+        if (e.key === "Escape") {
+          closeLightbox();
+        } else if (e.key === "ArrowLeft" && state.lightboxIndex > 0) {
+          state.lightboxIndex -= 1;
+          updateLightboxContent();
+        } else if (
+          e.key === "ArrowRight" &&
+          state.lightboxIndex < state.filteredArtworks.length - 1
+        ) {
+          state.lightboxIndex += 1;
+          updateLightboxContent();
+        }
+      });
+
+      var resizeTimer = null;
+      window.addEventListener("resize", function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+          var nextCols = getColumnCount();
+          if (nextCols !== state.colCount) {
+            state.colCount = nextCols;
+            renderGallery();
+          }
+        }, 120);
+      });
+
+      updateThemeIcon();
+      render();
+    })();
+  </script>
+</body>
+</html>

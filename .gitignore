@@ -1,0 +1,13 @@
+# Python virtual environments & cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local secrets & OS artifacts
+.env
+.DS_Store
+
+# Generated static output (persisted via pages-data branch in CI)
+dist/
