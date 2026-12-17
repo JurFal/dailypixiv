@@ -48,9 +48,26 @@ jobs:
             echo "No existing pages-data branch found; starting with a fresh 7-day state."
           fi
 
+      - name: Audit existing 7-day artworks for updated sanity_level
+        if: inputs.mock_mode != true
+        env:
+          PIXIV_REFRESH_TOKEN: ${{ secrets.PIXIV_REFRESH_TOKEN }}
+          PIXIV_EXCLUDED_USER_IDS: ${{ vars.PIXIV_EXCLUDED_USER_IDS }}
+          PIXIV_EXCLUDED_USER_NAMES: ${{ vars.PIXIV_EXCLUDED_USER_NAMES }}
+          PIXIV_EXCLUDED_USER_ACCOUNTS: ${{ vars.PIXIV_EXCLUDED_USER_ACCOUNTS }}
+        run: |
+          if [ -f dist/data/artworks.json ]; then
+            python scripts/audit_sanity.py --skip-build
+          else
+            echo "No cached artworks.json found; skipping pre-fetch SL audit."
+          fi
+
       - name: Fetch Pixiv artworks, prune >7d data, and build static site
         env:
           PIXIV_REFRESH_TOKEN: ${{ secrets.PIXIV_REFRESH_TOKEN }}
+          PIXIV_EXCLUDED_USER_IDS: ${{ vars.PIXIV_EXCLUDED_USER_IDS }}
+          PIXIV_EXCLUDED_USER_NAMES: ${{ vars.PIXIV_EXCLUDED_USER_NAMES }}
+          PIXIV_EXCLUDED_USER_ACCOUNTS: ${{ vars.PIXIV_EXCLUDED_USER_ACCOUNTS }}
         run: |
           if [ "${{ inputs.mock_mode }}" = "true" ]; then
             python scripts/fetch_pixiv.py --mock

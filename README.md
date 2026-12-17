@@ -6,7 +6,8 @@
 
 ## 核心特性
 
-- **严格全年龄向过滤**：强制要求 `visible == True`、`type in {"illust", "manga"}`（排除小说、动图等）、`x_restrict == 0`、`sanity_level <= 2`，并过滤标签（含日文原标签与翻译标签）中包含 `R-18` / `R-18G` / `R18` / `R18G` 的作品。
+- **严格全年龄向过滤与 SL 延迟校准**：强制要求 `visible == True`、`type in {"illust", "manga"}`（排除小说、动图等）、`x_restrict == 0`、`sanity_level <= 2`，并过滤标签（含日文原标签与翻译标签）中包含 `R-18` / `R-18G` / `R18` / `R18G` 的作品；同时通过 2 小时沉淀窗口、逐条 `illust_detail` 实时复核及 `audit_sanity.py` 定期巡检，防止刚上传时 SL 尚未更新的作品漏网或滞留。
+- **指定账号剔除**：支持按用户 ID、画师昵称或账号名剔除指定账号内容，默认屏蔽官方账号 **pixiv事務局**（“pixiv事务局”，用户 ID `11`）。
 - **关注画师 24 小时新作去重**：同时拉取 `public` 与 `private` 关注流，按作品 ID 去重；多图作品自动抓取首图并保留总页数。
 - **防盗链下载与 WebP 压缩**：下载请求头固定携带 `Referer: https://www.pixiv.net/`；使用 Pillow 统一等比缩放（最大宽度 `1200px`，不放大）并压缩为 `.webp`（画质 `80`），按北京时间日期存放在 `dist/images/YYYY-MM-DD/`。
 - **7 天自动滚动清理**：每次运行自动删除超过 7 天的日期图片目录、孤立图片及过期 JSON 记录。
@@ -22,11 +23,15 @@
 pixiv-daily/
 ├── .github/
 │   └── workflows/
-│       └── daily.yml           # 每日定时抓取 + Pages 自动部署工作流
+│       ├── audit-sanity.yml    # 定时巡检已缓存作品 sanity_level 变化并清理
+│       └── daily.yml           # 每日定时审计、抓取 + Pages 自动部署工作流
+├── config/
+│   └── excluded_users.json     # 指定剔除的 Pixiv 账号配置（默认剔除 pixiv事務局）
 ├── .gitignore
 ├── requirements.txt            # Python 依赖 (pixivpy3, Pillow, requests)
 ├── README.md
 ├── scripts/
+│   ├── audit_sanity.py         # sanity_level 实时监测与历史缓存清洗脚本
 │   ├── fetch_pixiv.py          # 抓取、全年龄过滤、WebP 压缩、7 天清理与 --mock 模式
 │   └── generate_site.py        # 静态网页生成脚本 (dist/index.html)
 ├── templates/
@@ -158,17 +163,66 @@ python -m http.server -d dist 8000
 PIXIV_REFRESH_TOKEN="你的_refresh_token" python scripts/fetch_pixiv.py
 ```
 
-常用 CLI 参数：
+常用 CLI 参数（`fetch_pixiv.py`）：
 
 - `--mock`：启用本地模拟数据模式（不联网、不校验 Token）。
 - `--output-dir dist`：指定输出目录（默认为 `dist`）。
-- `--hours 24`：指定回溯时间窗口小时数（默认为 `24`）。
+- `--hours 28`：指定回溯时间窗口小时数（默认为 `28`，覆盖 24 小时 + 2 小时沉淀延迟 + 2 小时重叠缓冲）。
+- `--min-age-hours 2.0`：跳过发布不足 N 小时的新作，等待 Pixiv 完成 `sanity_level` 审核定级（默认为 `2.0`）。
+- `--no-detail-check`：跳过下载前逐条调用 `illust_detail` 复核实时元数据的步骤。
 - `--restrict all|public|private`：指定拉取公开关注、悄悄关注或全部（默认为 `all`）。
 - `--skip-build`：仅抓取并更新 JSON 与图片，不重新生成 `index.html`。
+- `--exclude-config <path>`：指定排除账号 JSON 配置文件（默认 `config/excluded_users.json`）。
+- `--exclude-user-id <id>` / `--exclude-user-name <name>` / `--exclude-user-account <account>`：追加需要剔除的画师 ID、昵称或账号名（支持重复传参或英文逗号分隔）。
 
 ---
 
-## 4. 仓库体积防膨胀与 7 天滚动清理说明
+## 4. 剔除指定账户配置（默认剔除 `pixiv事務局`）
+
+本项目默认在 [config/excluded_users.json](config/excluded_users.json) 中剔除 Pixiv 官方账号 **pixiv事務局**（“pixiv事务局”，用户 ID `11`），避免官方公告/活动图占用每日画廊。被剔除账号的作品在抓取阶段会直接跳过（不占用 `illust_detail` 请求额度），且在 `audit_sanity.py` 与 `fetch_pixiv.py` 运行时会自动清理此前已缓存的历史图片与记录。
+
+可通过以下任意一种方式追加需要屏蔽的画师：
+
+1. **修改仓库配置文件 [config/excluded_users.json](config/excluded_users.json)**（推荐）：
+   ```json
+   {
+     "excluded_user_ids": [11],
+     "excluded_user_names": ["pixiv事務局", "pixiv事务局"],
+     "excluded_user_accounts": []
+   }
+   ```
+2. **GitHub Actions Variables**：在仓库 `Settings -> Secrets and variables -> Actions -> Variables` 中按需添加以英文逗号分隔的变量 `PIXIV_EXCLUDED_USER_IDS`、`PIXIV_EXCLUDED_USER_NAMES`、`PIXIV_EXCLUDED_USER_ACCOUNTS`（会与配置文件合并生效）。
+3. **命令行参数**：在本地运行 `fetch_pixiv.py` 或 `audit_sanity.py` 时传入 `--exclude-user-id 123456` / `--exclude-user-name 某画师`。
+
+---
+
+## 5. `sanity_level` (SL) 延迟更新监测与清洗机制
+
+Pixiv 新作品刚发布时，其 `sanity_level` 往往暂时显示为 `2`，过一段时间后才会被系统或审核调整为 `4`、`6` 或被画师补加 `R-18` 标签。本项目通过三层防护应对该问题：
+
+1. **沉淀窗口 + 回溯缓冲**：`fetch_pixiv.py` 默认跳过发布不足 `2.0` 小时（`--min-age-hours`）的极新作品，并将默认回溯窗口设为 `28` 小时（`--hours 28`），保证延后处理的作品会在下一次运行时无遗漏地被重新评估。
+2. **下载前 `illust_detail` 实时复核**：绕过关注流缓存，在下载每幅新作品前调用 `api.illust_detail(illust_id)` 获取最新 `sanity_level`、`x_restrict` 与 `tags`，同时对已缓存的较旧作品进行复核并记录 `sl_checked_at`。
+3. **每日前置清洗 + 每 8 小时巡检（`scripts/audit_sanity.py`）**：
+   - `daily.yml` 每日在拉取新作前先运行 `python scripts/audit_sanity.py --skip-build`，保证最近 7 天内已上传的全部作品均已根据最新 SL 完成清洗。
+   - `audit-sanity.yml` 每天 `08:00 UTC`（北京时间 `16:00`）与 `16:00 UTC`（北京时间 `00:00`）定时巡检已发布的近 7 天缓存；若发现任意作品 `sanity_level > 2`、`x_restrict != 0`、新增 `R-18` 标签或已删除/设私，立即删除对应 `.webp` 图片、更新 `dist/data/artworks.json` 并触发 GitHub Pages 重新部署（无变化时跳过部署）。
+
+本地手动运行巡检脚本示例：
+
+```bash
+# 仅检查并输出报告，不删除文件（dry-run）
+PIXIV_REFRESH_TOKEN="你的_refresh_token" python scripts/audit_sanity.py --dry-run
+
+# 执行清洗并重建静态页面
+PIXIV_REFRESH_TOKEN="你的_refresh_token" python scripts/audit_sanity.py
+
+# 基于 --mock 生成的数据离线演练 SL 变更清洗流程
+python scripts/fetch_pixiv.py --mock
+python scripts/audit_sanity.py --mock
+```
+
+---
+
+## 6. 仓库体积防膨胀与 7 天滚动清理说明
 
 如果直接把每天抓取的二进制图片按普通 commit 持续提交到 `main` 分支，即使本地删除了旧图片，Git 历史对象库仍会永久保留所有历史图片，导致仓库体积无限增长。
 

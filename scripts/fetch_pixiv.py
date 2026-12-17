@@ -10,6 +10,7 @@ import shutil
 import sys
 import time
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
@@ -40,8 +41,145 @@ WEBP_QUALITY = 80
 PIXIV_REFERER = "https://www.pixiv.net/"
 MAX_PAGES_PER_FEED = 20
 REQUEST_SLEEP_SECONDS = 0.8
+DETAIL_SLEEP_SECONDS = 0.4
 REQUEST_TIMEOUT_SECONDS = 30
 MAX_DOWNLOAD_RETRIES = 2
+MAX_DETAIL_RETRIES = 2
+DEFAULT_LOOKBACK_HOURS = 28
+DEFAULT_MIN_AGE_HOURS = 2.0
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_EXCLUDED_CONFIG_PATH = PROJECT_ROOT / "config" / "excluded_users.json"
+DEFAULT_EXCLUDED_USER_IDS = frozenset({11})
+DEFAULT_EXCLUDED_USER_NAMES = frozenset({"pixiv事務局", "pixiv事务局"})
+
+
+@dataclass(frozen=True)
+class ExcludedUsers:
+    """Normalized set of Pixiv user identifiers to exclude."""
+
+    user_ids: frozenset[int]
+    user_names: frozenset[str]
+    user_accounts: frozenset[str]
+
+
+def _split_csv_tokens(values: list[str] | None) -> list[str]:
+    tokens: list[str] = []
+    for raw in values or []:
+        for part in str(raw).split(","):
+            cleaned = part.strip()
+            if cleaned:
+                tokens.append(cleaned)
+    return tokens
+
+
+def load_excluded_users(
+    config_path: Path | None = DEFAULT_EXCLUDED_CONFIG_PATH,
+    extra_ids: list[str | int] | None = None,
+    extra_names: list[str] | None = None,
+    extra_accounts: list[str] | None = None,
+    include_env: bool = True,
+) -> ExcludedUsers:
+    """Load excluded Pixiv users from JSON config, env vars, and CLI args."""
+    user_ids: set[int] = set()
+    user_names: set[str] = set()
+    user_accounts: set[str] = set()
+
+    if config_path is not None and Path(config_path).is_file():
+        raw_cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
+        if isinstance(raw_cfg, dict):
+            for uid in raw_cfg.get("excluded_user_ids") or []:
+                try:
+                    user_ids.add(int(uid))
+                except (TypeError, ValueError):
+                    continue
+            for name in raw_cfg.get("excluded_user_names") or []:
+                cleaned = str(name).strip().casefold()
+                if cleaned:
+                    user_names.add(cleaned)
+            for account in raw_cfg.get("excluded_user_accounts") or []:
+                cleaned = str(account).strip().casefold()
+                if cleaned:
+                    user_accounts.add(cleaned)
+    elif config_path == DEFAULT_EXCLUDED_CONFIG_PATH:
+        user_ids.update(DEFAULT_EXCLUDED_USER_IDS)
+        user_names.update(n.casefold() for n in DEFAULT_EXCLUDED_USER_NAMES)
+
+    if include_env:
+        for uid_tok in _split_csv_tokens([os.environ.get("PIXIV_EXCLUDED_USER_IDS", "")]):
+            try:
+                user_ids.add(int(uid_tok))
+            except ValueError:
+                print(
+                    f"Warning: ignoring invalid PIXIV_EXCLUDED_USER_IDS entry: {uid_tok}",
+                    file=sys.stderr,
+                )
+        for name_tok in _split_csv_tokens([os.environ.get("PIXIV_EXCLUDED_USER_NAMES", "")]):
+            user_names.add(name_tok.casefold())
+        for acct_tok in _split_csv_tokens(
+            [os.environ.get("PIXIV_EXCLUDED_USER_ACCOUNTS", "")]
+        ):
+            user_accounts.add(acct_tok.casefold())
+
+    for uid_tok in _split_csv_tokens([str(x) for x in (extra_ids or [])]):
+        try:
+            user_ids.add(int(uid_tok))
+        except ValueError:
+            raise ValueError(f"Invalid excluded user ID: {uid_tok}") from None
+
+    for name_tok in _split_csv_tokens(extra_names):
+        user_names.add(name_tok.casefold())
+
+    for acct_tok in _split_csv_tokens(extra_accounts):
+        user_accounts.add(acct_tok.casefold())
+
+    return ExcludedUsers(
+        user_ids=frozenset(user_ids),
+        user_names=frozenset(user_names),
+        user_accounts=frozenset(user_accounts),
+    )
+
+
+def is_excluded_user(
+    obj: dict[str, Any],
+    excluded: ExcludedUsers,
+) -> tuple[bool, str]:
+    """Check whether an artwork or user/metadata dict belongs to an excluded account."""
+    if not isinstance(obj, dict):
+        return False, "ok"
+
+    user_block = obj.get("user")
+    if isinstance(user_block, dict):
+        raw_id = user_block.get("id")
+        raw_name = user_block.get("name")
+        raw_account = user_block.get("account")
+    elif "artist_id" in obj or "artist_name" in obj:
+        raw_id = obj.get("artist_id")
+        raw_name = obj.get("artist_name")
+        raw_account = obj.get("artist_account")
+    else:
+        raw_id = obj.get("id")
+        raw_name = obj.get("name")
+        raw_account = obj.get("account")
+
+    if raw_id is not None and raw_id != "":
+        try:
+            uid = int(raw_id)
+            if uid in excluded.user_ids:
+                return True, f"excluded_user_id:{uid}"
+        except (TypeError, ValueError):
+            pass
+
+    if raw_name:
+        name_str = str(raw_name).strip()
+        if name_str.casefold() in excluded.user_names:
+            return True, f"excluded_user_name:{name_str}"
+
+    if raw_account:
+        acct_str = str(raw_account).strip()
+        if acct_str.casefold() in excluded.user_accounts:
+            return True, f"excluded_user_account:{acct_str}"
+
+    return False, "ok"
 
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -199,17 +337,121 @@ def _extract_tags(illust: dict[str, Any]) -> list[str]:
     return tags
 
 
+def _extract_api_error_text(error_obj: Any) -> str:
+    if isinstance(error_obj, dict):
+        return (
+            str(error_obj.get("user_message") or "")
+            or str(error_obj.get("message") or "")
+            or json.dumps(error_obj, ensure_ascii=False)
+        )
+    return str(error_obj)
+
+
+def _is_unavailable_error(err_text: str) -> bool:
+    lowered = err_text.lower()
+    markers = (
+        "not found",
+        "deleted",
+        "page not found",
+        "restricted",
+        "access",
+        "no such",
+        "doesn't exist",
+        "does not exist",
+        "該当イラストは削除",
+        "見つかりません",
+        "非公開",
+    )
+    return any(marker in lowered for marker in markers)
+
+
+def _is_transient_error(err_text: str) -> bool:
+    lowered = err_text.lower()
+    markers = (
+        "rate limit",
+        "too many requests",
+        "429",
+        "500",
+        "502",
+        "503",
+        "504",
+        "timeout",
+        "timed out",
+        "temporarily",
+        "connection",
+    )
+    return any(marker in lowered for marker in markers)
+
+
+def fetch_illust_detail(
+    api: Any,
+    illust_id: int,
+    token: str = "",
+) -> tuple[str, dict[str, Any] | None, str]:
+    """Fetch authoritative artwork metadata via illust_detail with retries.
+
+    Returns (status, illust_dict, detail_msg) where status is one of:
+    'ok', 'unavailable', or 'error'.
+    """
+    last_err = "unknown error"
+    for attempt in range(MAX_DETAIL_RETRIES + 1):
+        try:
+            res = api.illust_detail(illust_id)
+        except Exception as exc:
+            last_err = sanitize_text(str(exc), token)
+            if attempt < MAX_DETAIL_RETRIES:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            return "error", None, last_err
+
+        if isinstance(res, dict) and res.get("error"):
+            err_text = sanitize_text(_extract_api_error_text(res.get("error")), token)
+            if _is_unavailable_error(err_text):
+                return "unavailable", None, err_text
+            if _is_transient_error(err_text) and attempt < MAX_DETAIL_RETRIES:
+                last_err = err_text
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            return "error", None, err_text
+
+        illust = (res or {}).get("illust") if isinstance(res, dict) else None
+        if not isinstance(illust, dict) or not illust.get("id"):
+            return "unavailable", None, "empty_illust"
+
+        return "ok", illust, "ok"
+
+    return "error", None, last_err
+
+
+def _is_recently_checked(
+    item: dict[str, Any],
+    now_utc: datetime,
+    max_age_minutes: int = 60,
+) -> bool:
+    raw_checked = item.get("sl_checked_at")
+    if not raw_checked:
+        return False
+    try:
+        checked_dt = _parse_create_datetime(str(raw_checked))
+    except ValueError:
+        return False
+    age = now_utc - checked_dt.astimezone(timezone.utc)
+    return timedelta(0) <= age <= timedelta(minutes=max_age_minutes)
+
+
 def _build_metadata_record(
     illust: dict[str, Any],
     date_str: str,
     width: int,
     height: int,
+    checked_at: str | None = None,
 ) -> dict[str, Any]:
     illust_id = int(illust["id"])
     user = illust.get("user") or {}
     artist_id = int(user.get("id") or 0)
     artist_name = str(user.get("name") or "Unknown Artist")
     page_count = max(1, int(illust.get("page_count") or 1))
+    checked_iso = checked_at or datetime.now(CST).isoformat(timespec="seconds")
     return {
         "id": illust_id,
         "title": str(illust.get("title") or f"Illust #{illust_id}"),
@@ -221,6 +463,8 @@ def _build_metadata_record(
         "width": int(width),
         "height": int(height),
         "type": str(illust.get("type") or "illust"),
+        "sanity_level": int(illust.get("sanity_level") or 0),
+        "sl_checked_at": checked_iso,
         "tags": _extract_tags(illust),
         "image_path": f"images/{date_str}/{illust_id}.webp",
         "pixiv_url": f"https://www.pixiv.net/artworks/{illust_id}",
@@ -328,27 +572,36 @@ def save_artworks_payload(
 
 def fetch_live_artworks(
     output_dir: Path,
-    hours: int = 24,
+    hours: int = DEFAULT_LOOKBACK_HOURS,
+    min_age_hours: float = DEFAULT_MIN_AGE_HOURS,
     restrict: str = "all",
+    verify_detail: bool = True,
+    api_client: Any = None,
+    now_utc: datetime | None = None,
+    excluded_users: ExcludedUsers | None = None,
 ) -> list[dict[str, Any]]:
     """Authenticate with PIXIV_REFRESH_TOKEN and fetch followed artists' recent works."""
+    excluded = excluded_users if excluded_users is not None else load_excluded_users()
     token = os.environ.get("PIXIV_REFRESH_TOKEN", "").strip()
-    if not token:
-        print(
-            "Error: Environment variable PIXIV_REFRESH_TOKEN is not set.\n"
-            "Set PIXIV_REFRESH_TOKEN (see README.md) or run with --mock for local preview.",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
+    if api_client is None:
+        if not token:
+            print(
+                "Error: Environment variable PIXIV_REFRESH_TOKEN is not set.\n"
+                "Set PIXIV_REFRESH_TOKEN (see README.md) or run with --mock for local preview.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
 
-    from pixivpy3 import AppPixivAPI
+        from pixivpy3 import AppPixivAPI
 
-    api = AppPixivAPI()
-    try:
-        api.auth(refresh_token=token)
-    except Exception as exc:
-        safe_msg = sanitize_text(str(exc), token)
-        raise RuntimeError(f"Pixiv authentication failed: {safe_msg}") from None
+        api = AppPixivAPI()
+        try:
+            api.auth(refresh_token=token)
+        except Exception as exc:
+            safe_msg = sanitize_text(str(exc), token)
+            raise RuntimeError(f"Pixiv authentication failed: {safe_msg}") from None
+    else:
+        api = api_client
 
     existing_payload = load_artworks_payload(output_dir / "data" / "artworks.json")
     existing_by_id: dict[int, dict[str, Any]] = {
@@ -357,17 +610,31 @@ def fetch_live_artworks(
         if isinstance(item, dict) and item.get("id") is not None
     }
 
-    now_utc = datetime.now(timezone.utc)
+    now_utc = now_utc or datetime.now(timezone.utc)
     cutoff_utc = now_utc - timedelta(hours=hours)
+    max_created_utc = now_utc - timedelta(hours=max(0.0, float(min_age_hours)))
     feeds = ("public", "private") if restrict == "all" else (restrict,)
 
     seen_ids: set[int] = set()
     fetched_records: list[dict[str, Any]] = []
+    removed_existing_ids: set[int] = set()
     filter_reasons: Counter[str] = Counter()
     total_scanned = 0
     passed_count = 0
     reused_count = 0
     downloaded_count = 0
+    deferred_too_fresh = 0
+    purged_existing_count = 0
+
+    for existing_id, existing_item in existing_by_id.items():
+        is_excl, excl_reason = is_excluded_user(existing_item, excluded)
+        if is_excl:
+            removed_existing_ids.add(existing_id)
+            rel_path = str(existing_item.get("image_path") or "").replace("\\", "/").lstrip("/")
+            if rel_path:
+                (output_dir / rel_path).unlink(missing_ok=True)
+            purged_existing_count += 1
+            filter_reasons[f"existing_{excl_reason}"] += 1
 
     session = requests.Session()
 
@@ -415,18 +682,26 @@ def fetch_live_artworks(
                     continue
 
                 any_recent_on_page = True
+                if created_utc > max_created_utc:
+                    deferred_too_fresh += 1
+                    continue
+
                 illust_id = int(illust["id"])
                 if illust_id in seen_ids:
                     continue
                 seen_ids.add(illust_id)
                 total_scanned += 1
 
+                is_excl, excl_reason = is_excluded_user(illust, excluded)
+                if is_excl:
+                    filter_reasons[excl_reason] += 1
+                    continue
+
                 allowed, reason = is_all_ages_artwork(illust)
                 if not allowed:
                     filter_reasons[reason] += 1
                     continue
 
-                passed_count += 1
                 date_str = created_dt.astimezone(CST).strftime("%Y-%m-%d")
                 existing_item = existing_by_id.get(illust_id)
                 if existing_item:
@@ -438,18 +713,76 @@ def fetch_live_artworks(
                         if width <= 0 or height <= 0:
                             with Image.open(existing_img) as im:
                                 width, height = im.size
-                        fetched_records.append(
-                            _build_metadata_record(
-                                illust,
-                                date_str=str(existing_item.get("date") or date_str),
-                                width=width,
-                                height=height,
-                            )
+
+                        if not verify_detail or _is_recently_checked(existing_item, now_utc):
+                            passed_count += 1
+                            reused_count += 1
+                            continue
+
+                        detail_status, live_illust, detail_msg = fetch_illust_detail(
+                            api, illust_id, token
                         )
+                        time.sleep(DETAIL_SLEEP_SECONDS)
+                        if detail_status == "unavailable":
+                            removed_existing_ids.add(illust_id)
+                            existing_img.unlink(missing_ok=True)
+                            purged_existing_count += 1
+                            filter_reasons[f"existing_unavailable:{detail_msg}"] += 1
+                            continue
+                        if detail_status == "ok" and live_illust is not None:
+                            is_excl_live, excl_live_reason = is_excluded_user(
+                                live_illust, excluded
+                            )
+                            if is_excl_live:
+                                removed_existing_ids.add(illust_id)
+                                existing_img.unlink(missing_ok=True)
+                                purged_existing_count += 1
+                                filter_reasons[f"existing_detail:{excl_live_reason}"] += 1
+                                continue
+                            live_ok, live_reason = is_all_ages_artwork(live_illust)
+                            if not live_ok:
+                                removed_existing_ids.add(illust_id)
+                                existing_img.unlink(missing_ok=True)
+                                purged_existing_count += 1
+                                filter_reasons[f"existing_detail:{live_reason}"] += 1
+                                continue
+                            fetched_records.append(
+                                _build_metadata_record(
+                                    live_illust,
+                                    date_str=str(existing_item.get("date") or date_str),
+                                    width=width,
+                                    height=height,
+                                    checked_at=now_utc.astimezone(CST).isoformat(
+                                        timespec="seconds"
+                                    ),
+                                )
+                            )
+                        passed_count += 1
                         reused_count += 1
                         continue
 
-                image_url = select_image_url(illust)
+                target_illust = illust
+                checked_at = now_utc.astimezone(CST).isoformat(timespec="seconds")
+                if verify_detail:
+                    detail_status, live_illust, detail_msg = fetch_illust_detail(
+                        api, illust_id, token
+                    )
+                    time.sleep(DETAIL_SLEEP_SECONDS)
+                    if detail_status != "ok" or live_illust is None:
+                        filter_reasons[f"detail_{detail_status}:{detail_msg}"] += 1
+                        continue
+                    is_excl_live, excl_live_reason = is_excluded_user(live_illust, excluded)
+                    if is_excl_live:
+                        filter_reasons[f"detail_{excl_live_reason}"] += 1
+                        continue
+                    live_ok, live_reason = is_all_ages_artwork(live_illust)
+                    if not live_ok:
+                        filter_reasons[f"detail_{live_reason}"] += 1
+                        continue
+                    target_illust = live_illust
+
+                passed_count += 1
+                image_url = select_image_url(target_illust)
                 if not image_url:
                     filter_reasons["missing_image_url"] += 1
                     continue
@@ -468,7 +801,13 @@ def fetch_live_artworks(
 
                 downloaded_count += 1
                 fetched_records.append(
-                    _build_metadata_record(illust, date_str=date_str, width=width, height=height)
+                    _build_metadata_record(
+                        target_illust,
+                        date_str=date_str,
+                        width=width,
+                        height=height,
+                        checked_at=checked_at,
+                    )
                 )
 
             if not any_recent_on_page or (
@@ -486,16 +825,23 @@ def fetch_live_artworks(
             next_qs = parsed
             time.sleep(REQUEST_SLEEP_SECONDS)
 
-    merged_by_id: dict[int, dict[str, Any]] = dict(existing_by_id)
+    merged_by_id: dict[int, dict[str, Any]] = {
+        k: v for k, v in existing_by_id.items() if k not in removed_existing_ids
+    }
     for rec in fetched_records:
         merged_by_id[int(rec["id"])] = rec
 
-    kept = prune_expired_data(output_dir, list(merged_by_id.values()))
+    kept = prune_expired_data(
+        output_dir,
+        list(merged_by_id.values()),
+        today=now_utc.astimezone(CST).date(),
+    )
     save_artworks_payload(output_dir, kept)
 
     print(
         f"Fetch summary: scanned={total_scanned}, passed_all_ages={passed_count}, "
         f"downloaded={downloaded_count}, reused={reused_count}, "
+        f"deferred_too_fresh={deferred_too_fresh}, purged_existing={purged_existing_count}, "
         f"filtered={sum(filter_reasons.values())}, total_kept_7d={len(kept)}"
     )
     if filter_reasons:
@@ -561,12 +907,16 @@ def _render_mock_artwork_bytes(
     return buf.getvalue()
 
 
-def generate_mock_artworks(output_dir: Path) -> list[dict[str, Any]]:
+def generate_mock_artworks(
+    output_dir: Path,
+    excluded_users: ExcludedUsers | None = None,
+) -> list[dict[str, Any]]:
     """Generate 15 realistic all-ages mock artworks over the last 7 days."""
+    excluded = excluded_users if excluded_users is not None else load_excluded_users()
     now_cst = datetime.now(CST)
     today_cst = now_cst.date()
 
-    # Verify strict filter rejects restricted candidates before generating gallery items
+    # Verify strict filter and excluded-user filter reject restricted/official candidates
     restricted_candidates = [
         {
             "id": 99990001,
@@ -575,6 +925,7 @@ def generate_mock_artworks(output_dir: Path) -> list[dict[str, Any]]:
             "visible": True,
             "x_restrict": 1,
             "sanity_level": 2,
+            "user": {"id": 9001, "name": "TestArtist1"},
             "tags": [{"name": "オリジナル"}],
         },
         {
@@ -584,15 +935,30 @@ def generate_mock_artworks(output_dir: Path) -> list[dict[str, Any]]:
             "visible": True,
             "x_restrict": 0,
             "sanity_level": 2,
+            "user": {"id": 9002, "name": "TestArtist2"},
             "tags": [{"name": "風景"}, {"name": "R-18"}],
+        },
+        {
+            "id": 99990003,
+            "title": "Official Contest Notice",
+            "type": "illust",
+            "visible": True,
+            "x_restrict": 0,
+            "sanity_level": 2,
+            "user": {"id": 11, "name": "pixiv事務局", "account": "pixiv"},
+            "tags": [{"name": "公式企画"}],
         },
     ]
     filtered_reasons: list[str] = []
     for candidate in restricted_candidates:
+        is_excl, excl_reason = is_excluded_user(candidate, excluded)
+        if is_excl:
+            filtered_reasons.append(f"{candidate['id']}:{excl_reason}")
+            continue
         allowed, reason = is_all_ages_artwork(candidate)
         if not allowed:
             filtered_reasons.append(f"{candidate['id']}:{reason}")
-    print(f"Mock safety check filtered restricted samples: {filtered_reasons}")
+    print(f"Mock safety check filtered restricted/excluded samples: {filtered_reasons}")
 
     samples = [
         ("夏空の境界線", "蒼井ミナト", 1042101, 0, "08:15", 1, (900, 1280), ["オリジナル", "青空", "背景"]),
@@ -693,8 +1059,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--hours",
         type=int,
-        default=24,
-        help="Lookback window in hours for live fetching (default: 24)",
+        default=DEFAULT_LOOKBACK_HOURS,
+        help=f"Lookback window in hours for live fetching (default: {DEFAULT_LOOKBACK_HOURS})",
+    )
+    parser.add_argument(
+        "--min-age-hours",
+        type=float,
+        default=DEFAULT_MIN_AGE_HOURS,
+        help=(
+            "Skip uploads newer than N hours so Pixiv sanity_level settles "
+            f"(default: {DEFAULT_MIN_AGE_HOURS})"
+        ),
+    )
+    parser.add_argument(
+        "--no-detail-check",
+        action="store_true",
+        help="Skip per-artwork illust_detail verification before downloading.",
     )
     parser.add_argument(
         "--restrict",
@@ -707,20 +1087,53 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Skip generating dist/index.html after fetching.",
     )
+    parser.add_argument(
+        "--exclude-config",
+        type=Path,
+        default=DEFAULT_EXCLUDED_CONFIG_PATH,
+        help="Path to JSON file listing excluded Pixiv users.",
+    )
+    parser.add_argument(
+        "--exclude-user-id",
+        action="append",
+        default=None,
+        help="Additional Pixiv user ID(s) to exclude (repeatable or comma-separated).",
+    )
+    parser.add_argument(
+        "--exclude-user-name",
+        action="append",
+        default=None,
+        help="Additional Pixiv artist display name(s) to exclude (repeatable or comma-separated).",
+    )
+    parser.add_argument(
+        "--exclude-user-account",
+        action="append",
+        default=None,
+        help="Additional Pixiv user account handle(s) to exclude (repeatable or comma-separated).",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     output_dir = Path(args.output_dir)
+    excluded_users = load_excluded_users(
+        config_path=args.exclude_config,
+        extra_ids=args.exclude_user_id,
+        extra_names=args.exclude_user_name,
+        extra_accounts=args.exclude_user_account,
+    )
 
     if args.mock:
-        generate_mock_artworks(output_dir)
+        generate_mock_artworks(output_dir, excluded_users=excluded_users)
     else:
         fetch_live_artworks(
             output_dir=output_dir,
             hours=args.hours,
+            min_age_hours=args.min_age_hours,
             restrict=args.restrict,
+            verify_detail=not args.no_detail_check,
+            excluded_users=excluded_users,
         )
 
     if not args.skip_build:

@@ -1,0 +1,132 @@
+name: Audit Pixiv Sanity Level
+
+on:
+  schedule:
+    # 08:00 UTC (16:00 CST) & 16:00 UTC (00:00 CST), complementing the 08:00 CST daily fetch
+    - cron: "0 8,16 * * *"
+  workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: "Force persist and redeploy GitHub Pages even if no artwork was purged"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: daily-pixiv-pages
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      should_deploy: ${{ steps.check_changes.outputs.should_deploy }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Restore rolling 7-day data from pages-data branch
+        id: restore
+        run: |
+          mkdir -p dist
+          if git ls-remote --exit-code --heads origin pages-data >/dev/null 2>&1; then
+            git fetch --depth=1 origin pages-data
+            git archive origin/pages-data | tar -x -C dist
+            echo "has_data=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No pages-data branch found; nothing to audit."
+            echo "has_data=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Audit cached artworks against live Pixiv sanity_level
+        if: steps.restore.outputs.has_data == 'true'
+        env:
+          PIXIV_REFRESH_TOKEN: ${{ secrets.PIXIV_REFRESH_TOKEN }}
+          PIXIV_EXCLUDED_USER_IDS: ${{ vars.PIXIV_EXCLUDED_USER_IDS }}
+          PIXIV_EXCLUDED_USER_NAMES: ${{ vars.PIXIV_EXCLUDED_USER_NAMES }}
+          PIXIV_EXCLUDED_USER_ACCOUNTS: ${{ vars.PIXIV_EXCLUDED_USER_ACCOUNTS }}
+        run: |
+          python scripts/audit_sanity.py --summary-file /tmp/audit_summary.json
+
+      - name: Check whether Pages redeploy is needed
+        id: check_changes
+        run: |
+          if [ "${{ steps.restore.outputs.has_data }}" != "true" ]; then
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          PURGED_COUNT=$(python -c "import json; print(json.load(open('/tmp/audit_summary.json', encoding='utf-8')).get('purged', 0))")
+          if [ "$PURGED_COUNT" -gt 0 ] || [ "${{ inputs.force_deploy }}" = "true" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Persist updated 7-day data to orphan pages-data branch
+        if: steps.check_changes.outputs.should_deploy == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+
+          if [ -d dist/data ]; then
+            cp -R dist/data "$TMP_DIR/data"
+          fi
+          if [ -d dist/images ]; then
+            cp -R dist/images "$TMP_DIR/images"
+          fi
+
+          cd "$TMP_DIR"
+          git init -b pages-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            git commit --allow-empty -m "Audit rolling 7-day Pixiv snapshot ($(date -u +'%Y-%m-%dT%H:%M:%SZ'))"
+          else
+            git commit -m "Audit rolling 7-day Pixiv snapshot ($(date -u +'%Y-%m-%dT%H:%M:%SZ'))"
+          fi
+
+          REMOTE_URL="https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
+          git push --force "$REMOTE_URL" pages-data:pages-data
+
+      - name: Configure GitHub Pages
+        if: steps.check_changes.outputs.should_deploy == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        if: steps.check_changes.outputs.should_deploy == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: audit
+    if: needs.audit.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
